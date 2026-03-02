@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>SPACE SHOOTER ULTIMATE</title>
+    <style>
+        body {
+            margin: 0;
+            background: black;
+            color: white;
+            text-align: center;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+
+        .title {
+            animation: glow 2s infinite alternate;
+            font-size: 3rem;
+            margin: 20px 0;
+            filter: drop-shadow(0 0 15px magenta);
+        }
+
+        canvas {
+            background: black;
+            display: block;
+            margin: 0 auto;
+            border: 2px solid white;
+            filter: drop-shadow(0 0 20px cyan) brightness(1.1);
+            animation: pulse 3s infinite;
+            transition: transform 0.3s;
+        }
+
+        canvas:hover {
+            transform: scale(1.01);
+        }
+
+        button {
+            padding: 15px 30px;
+            font-size: 20px;
+            background: linear-gradient(45deg, red, darkred);
+            color: white;
+            border: none;
+            cursor: pointer;
+            margin: 10px;
+            border-radius: 8px;
+            transition: transform 0.3s, filter 0.3s;
+            filter: drop-shadow(0 0 10px red);
+            font-weight: bold;
+        }
+
+        button:hover {
+            transform: scale(1.1) rotate(1deg);
+            filter: drop-shadow(0 0 20px yellow);
+            background: linear-gradient(45deg, darkred, red);
+        }
+
+        #startPanel {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            border: 3px solid cyan;
+            border-radius: 20px;
+            padding: 30px;
+            z-index: 10;
+            filter: drop-shadow(0 0 30px blue);
+            animation: fadeIn 1s;
+        }
+
+        #startPanel h2 {
+            color: cyan;
+            text-shadow: 0 0 15px magenta;
+            font-size: 2rem;
+        }
+
+        .difficulty-btn {
+            background: linear-gradient(45deg, #00aaff, #0066aa);
+            font-size: 28px;
+            padding: 20px 40px;
+            margin: 15px;
+        }
+
+        #restartBtn {
+            display: none;
+            background: linear-gradient(45deg, purple, darkviolet);
+        }
+
+        .bullet-count {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: yellow;
+            font-size: 24px;
+            font-weight: bold;
+            text-shadow: 0 0 15px orange;
+            background: rgba(0,0,0,0.7);
+            padding: 10px 20px;
+            border-radius: 30px;
+            border: 2px solid gold;
+            animation: pulseText 1.5s infinite;
+            z-index: 5;
+        }
+
+        @keyframes glow {
+            from { text-shadow: 0 0 10px cyan, 0 0 20px blue; }
+            to { text-shadow: 0 0 25px magenta, 0 0 40px purple; }
+        }
+
+        @keyframes pulse {
+            0% { filter: brightness(100%) drop-shadow(0 0 10px cyan); }
+            50% { filter: brightness(130%) drop-shadow(0 0 25px red); }
+            100% { filter: brightness(100%) drop-shadow(0 0 10px cyan); }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translate(-50%, -60%); }
+            to { opacity: 1; transform: translate(-50%, -50%); }
+        }
+
+        @keyframes pulseText {
+            0% { opacity: 0.8; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.05); }
+            100% { opacity: 0.8; transform: scale(1); }
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1 class="title">SPACE SHOOTER ULTIMATE</h1>
+
+    <div id="startPanel">
+        <h2>ALEGE DIFICULTATEA</h2>
+        <button class="difficulty-btn" id="easyBtn">EASY (gloante infinite)</button>
+        <button class="difficulty-btn" id="hardBtn">HARD (20 gloante, regenerare)</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="bulletCounter" class="bullet-count" style="display: none;">20</div>
+    
+    <br>
+    <button id="restartBtn">Incercare din nou</button>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        canvas.width = 800;
+        canvas.height = 600;
+
+        const startPanel = document.getElementById("startPanel");
+        const restartBtn = document.getElementById("restartBtn");
+        const bulletCounterDiv = document.getElementById("bulletCounter");
+        
+        let lives = 3;
+        let level = 1;
+        let bullets = [];
+        let enemies = [];
+        let bossBullets = [];
+        let keys = {};
+        let gameOver = false;
+        let victory = false;
+        let gameStarted = false;
+
+        let boss1 = null;
+        let boss2 = null;
+        let boss1Active = false;
+        let boss2Active = false;
+
+        let flameFrame = 0;
+        let regenTextTimer = 0;
+        
+        let difficulty = null;
+        let hardBullets = 20;
+        const MAX_HARD_BULLETS = 20;
+        
+        const backgroundImg = new Image();
+        backgroundImg.src = "Img/space.jpg";
+
+        const playerImg = new Image();
+        playerImg.src = "Img/spaceship.png";
+
+        const enemyImg = new Image();
+        enemyImg.src = "Img/alieEnemy.png";
+
+        const eliteEnemyImg = new Image();
+        eliteEnemyImg.src = "Img/eliteEnemy.png";
+
+        const boss2Img = new Image();
+        boss2Img.src = "Img/Boss2.gif";
+
+        class Player {
+            constructor() {
+                this.width = 60;
+                this.height = 60;
+                this.x = canvas.width / 2 - 30;
+                this.y = canvas.height - 80;
+                this.speed = 7;
+            }
+            draw() {
+                ctx.drawImage(playerImg, this.x, this.y, this.width, this.height);
+                flameFrame++;
+                let flameHeight = 10 + Math.sin(flameFrame * 0.3) * 5;
+                let gradient = ctx.createLinearGradient(this.x + this.width/2 - 5, this.y + this.height, this.x + this.width/2 + 5, this.y + this.height + flameHeight);
+                gradient.addColorStop(0, "yellow");
+                gradient.addColorStop(1, "red");
+                ctx.fillStyle = gradient;
+                ctx.fillRect(this.x + this.width / 2 - 5, this.y + this.height, 10, flameHeight);
+            }
+            moveLeft() { if (this.x > 0) this.x -= this.speed; }
+            moveRight() { if (this.x + this.width < canvas.width) this.x += this.speed; }
+        }
+        const player = new Player();
+
+        class Bullet {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 5;
+                this.height = 15;
+                this.speed = 8;
+            }
+            update() { this.y -= this.speed; }
+            draw() {
+                ctx.fillStyle = "yellow";
+                ctx.shadowColor = "red";
+                ctx.shadowBlur = 10;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        class Enemy {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 50;
+                this.height = 50;
+                this.speed = 1.4;
+                this.hp = 1;
+            }
+            update() { this.y += this.speed; }
+            draw() { ctx.drawImage(enemyImg, this.x, this.y, this.width, this.height); }
+        }
+
+        class EliteEnemy extends Enemy {
+            constructor(x, y) {
+                super(x, y);
+                this.hp = 3;
+                this.speed = 1.2;
+                this.width = 80;
+                this.height = 80;
+            }
+            draw() { ctx.drawImage(eliteEnemyImg, this.x, this.y, this.width, this.height); }
+        }
+
+        class Boss1Laser {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 6;
+                this.height = 20;
+                this.speed = 6;
+            }
+            update() { this.y += this.speed; }
+            draw() {
+                ctx.fillStyle = "cyan";
+                ctx.shadowColor = "blue";
+                ctx.shadowBlur = 15;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        class Boss1 {
+            constructor() {
+                this.width = 150;
+                this.height = 150;
+                this.x = canvas.width / 2 - 75;
+                this.y = 50;
+                this.hp = 10;
+                this.direction = 1;
+                this.speed = 3;
+                this.shootTimer = 0;
+            }
+            update() {
+                this.x += this.speed * this.direction;
+                if (this.x <= 0 || this.x + this.width >= canvas.width) this.direction *= -1;
+                this.shootTimer++;
+                if (this.shootTimer > 90) {
+                    bossBullets.push(new Boss1Laser(this.x + this.width / 2 - 3, this.y + this.height));
+                    this.shootTimer = 0;
+                }
+            }
+            draw() {
+                ctx.drawImage(enemyImg, this.x, this.y, this.width, this.height);
+                ctx.fillStyle = "red";
+                ctx.fillRect(250, 20, this.hp * 30, 20);
+                ctx.strokeStyle = "white";
+                ctx.strokeRect(250, 20, 300, 20);
+            }
+        }
+
+        class Boss2 {
+            constructor() {
+                this.width = 180;
+                this.height = 140;
+                this.x = canvas.width / 2 - 90;
+                this.y = 40;
+                this.hp = 20;
+                this.direction = 1;
+                this.speed = 4;
+                this.laserTimer = 0;
+                this.pullTimer = 0;
+                this.laserActive = false;
+            }
+            update() {
+                this.x += this.speed * this.direction;
+                if (this.x <= 0 || this.x + this.width >= canvas.width) this.direction *= -1;
+
+                this.laserTimer++;
+                if (this.laserTimer > 180) {
+                    this.laserActive = true;
+                    setTimeout(() => {
+                        this.laserActive = false;
+                        this.hp = Math.min(this.hp + 2, 30);
+                        regenTextTimer = 60;
+                    }, 1000);
+                    this.laserTimer = 0;
+                }
+
+                this.pullTimer++;
+                if (this.pullTimer > 300) {
+                    player.x += (this.x - player.x) * 0.2;
+                    this.pullTimer = 0;
+                }
+            }
+            draw() {
+                ctx.drawImage(boss2Img, this.x, this.y, this.width, this.height);
+
+                ctx.fillStyle = "red";
+                ctx.fillRect(200, 20, this.hp * 15, 20);
+                ctx.strokeStyle = "white";
+                ctx.strokeRect(200, 20, 300, 20);
+
+                if (this.laserActive) {
+                    ctx.fillStyle = "rgba(255, 0, 0, 0.5)";
+                    ctx.fillRect(this.x + this.width / 2 - 5, this.y + this.height, 10, canvas.height);
+                    if (collision({ x: this.x + this.width / 2 - 5, y: this.y + this.height, width: 10, height: canvas.height }, player)) {
+                        lives--;
+                        if (lives <= 0) gameOver = true;
+                    }
+                }
+
+                if (regenTextTimer > 0) {
+                    ctx.fillStyle = "lime";
+                    ctx.font = "20px Arial";
+                    ctx.fillText("+2 HP", this.x + 50, this.y - 10);
+                    regenTextTimer--;
+                }
+            }
+        }
+
+        document.addEventListener("keydown", (e) => {
+            keys[e.key] = true;
+            if (e.key === " " && gameStarted && !gameOver && !victory) {
+                if (difficulty === 'easy') {
+                    bullets.push(new Bullet(player.x + player.width / 2 - 2, player.y));
+                } else if (difficulty === 'hard') {
+                    if (hardBullets > 0) {
+                        bullets.push(new Bullet(player.x + player.width / 2 - 2, player.y));
+                        hardBullets--;
+                        updateBulletCounter();
+                    }
+                }
+            }
+        });
+        document.addEventListener("keyup", (e) => { keys[e.key] = false; });
+
+        function updateBulletCounter() {
+            if (difficulty === 'hard') {
+                bulletCounterDiv.style.display = 'block';
+                bulletCounterDiv.innerHTML = hardBullets;
+            } else {
+                bulletCounterDiv.style.display = 'none';
+            }
+        }
+
+        function regenerateBullets() {
+            if (gameStarted && difficulty === 'hard' && !gameOver && !victory) {
+                hardBullets = Math.min(hardBullets + 5, MAX_HARD_BULLETS);
+                updateBulletCounter();
+                bulletCounterDiv.style.color = 'lime';
+                setTimeout(() => { bulletCounterDiv.style.color = 'yellow'; }, 200);
+            }
+        }
+
+        function spawnEnemies() {
+            if (gameStarted && !boss1Active && !boss2Active && !gameOver && !victory) {
+                let x = Math.random() * (canvas.width - 80);
+                if (level < 4) {
+                    enemies.push(new Enemy(x, 0));
+                } else {
+                    enemies.push(new EliteEnemy(x, 0));
+                }
+            }
+        }
+
+        function increaseLevel() {
+            if (gameStarted && !gameOver && !victory) {
+                level++;
+                if (level === 4) {
+                    enemies = [];
+                    boss1 = new Boss1();
+                    boss1Active = true;
+                }
+                if (level === 7) {
+                    enemies = [];
+                    boss2 = new Boss2();
+                    boss2Active = true;
+                }
+            }
+        }
+
+        function collision(a, b) {
+            return a.x < b.x + b.width &&
+                a.x + a.width > b.x &&
+                a.y < b.y + b.height &&
+                a.y + a.height > b.y;
+        }
+
+        function animate() {
+            ctx.drawImage(backgroundImg, 0, 0, canvas.width, canvas.height);
+
+            if (gameStarted && !gameOver && !victory) {
+                if (keys["ArrowLeft"]) player.moveLeft();
+                if (keys["ArrowRight"]) player.moveRight();
+                player.draw();
+
+                bullets.forEach((b, i) => {
+                    b.update();
+                    b.draw();
+                    if (b.y < 0) bullets.splice(i, 1);
+
+                    enemies.forEach((e, j) => {
+                        if (collision(b, e)) {
+                            e.hp--;
+                            bullets.splice(i, 1);
+                            if (e.hp <= 0) enemies.splice(j, 1);
+                        }
+                    });
+
+                    if (boss1Active && collision(b, boss1)) {
+                        boss1.hp--;
+                        bullets.splice(i, 1);
+                        if (boss1.hp <= 0) boss1Active = false;
+                    }
+
+                    if (boss2Active && collision(b, boss2)) {
+                        boss2.hp--;
+                        bullets.splice(i, 1);
+                        if (boss2.hp <= 0) { boss2Active = false; victory = true; }
+                    }
+                });
+
+                enemies.forEach((e, i) => {
+                    e.update();
+                    e.draw();
+                    if (e.y > canvas.height) {
+                        enemies.splice(i, 1);
+                        lives--;
+                        if (lives <= 0) gameOver = true;
+                    }
+                    if (collision(e, player)) {
+                        lives--;
+                        enemies.splice(i, 1);
+                        if (lives <= 0) gameOver = true;
+                    }
+                });
+
+                if (boss1Active) {
+                    boss1.update();
+                    boss1.draw();
+                    bossBullets.forEach((l, i) => {
+                        l.update();
+                        l.draw();
+                        if (collision(l, player)) {
+                            lives--;
+                            bossBullets.splice(i, 1);
+                            if (lives <= 0) gameOver = true;
+                        }
+                        if (l.y > canvas.height) bossBullets.splice(i, 1);
+                    });
+                }
+
+                if (boss2Active) {
+                    boss2.update();
+                    boss2.draw();
+                }
+
+                ctx.fillStyle = "white";
+                ctx.font = "20px Arial";
+                ctx.fillText("Nivel: " + level, 650, 30);
+                for (let i = 0; i < lives; i++) {
+                    ctx.drawImage(playerImg, 10 + i * 40, 10, 30, 30);
+                }
+
+            } else if (gameStarted) {
+                if (gameOver) {
+                    ctx.fillStyle = "red";
+                    ctx.font = "50px Arial";
+                    ctx.fillText("GAME OVER", 230, 300);
+                    ctx.font = "25px Arial";
+                    ctx.fillText("Apasa butonul pentru a reincerca", 200, 350);
+                }
+                if (victory) {
+                    ctx.fillStyle = "gold";
+                    ctx.font = "50px Arial";
+                    ctx.fillText("ULTIMATE VICTORY", 170, 300);
+                    ctx.font = "25px Arial";
+                    ctx.fillText("Apasa butonul pentru a reincerca", 200, 350);
+                }
+                restartBtn.style.display = "inline-block";
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        function startGame(selectedDifficulty) {
+            difficulty = selectedDifficulty;
+            gameStarted = true;
+            startPanel.style.display = 'none';
+            
+            lives = 3;
+            level = 1;
+            bullets = [];
+            enemies = [];
+            bossBullets = [];
+            boss1Active = false;
+            boss2Active = false;
+            gameOver = false;
+            victory = false;
+            
+            if (difficulty === 'hard') {
+                hardBullets = MAX_HARD_BULLETS;
+                setInterval(regenerateBullets, 2000);
+            } else {
+                hardBullets = MAX_HARD_BULLETS;
+            }
+            updateBulletCounter();
+            
+            setInterval(spawnEnemies, 1000);
+            setInterval(increaseLevel, 15000);
+        }
+
+        document.getElementById('easyBtn').addEventListener('click', () => startGame('easy'));
+        document.getElementById('hardBtn').addEventListener('click', () => startGame('hard'));
+        
+        restartBtn.onclick = () => location.reload();
+
+        let loaded = 0;
+        const images = [playerImg, enemyImg, backgroundImg, eliteEnemyImg, boss2Img];
+        images.forEach(img => {
+            img.onload = () => {
+                loaded++;
+                if (loaded === images.length) {
+                    animate();
+                }
+            };
+            img.onerror = () => {
+                loaded++;
+                if (loaded === images.length) animate();
+            };
+        });
+        
+        setTimeout(() => { if (!gameStarted) animate(); }, 500);
+    </script>
+
+</body>
+
+</html>
